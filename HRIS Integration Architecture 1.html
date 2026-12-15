@@ -1,0 +1,514 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>HRIS Integration Architecture</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>
+/* Layout: single reading column with a sticky table of contents on wide screens; ADR-style decision rows. */
+:root {
+  --bg: #f7f8fa;
+  --surface: #ffffff;
+  --fg: #18202b;
+  --muted: #5a6575;
+  --line: #dde2ea;
+  --accent: #2f5bd3;
+  --accent-soft: #e8eefc;
+  --ok: #1f7a4d;
+  --ok-soft: #e3f3ea;
+  --warn: #9a5b00;
+  --warn-soft: #fbf0dc;
+  --bad: #b42318;
+  --bad-soft: #fbe7e5;
+  --code-bg: #eef1f6;
+  --display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #11151c; --surface: #171c25; --fg: #e4e8ef; --muted: #98a3b3; --line: #2a3240;
+    --accent: #7ea0ff; --accent-soft: #1d2a4a; --ok: #5cc98e; --ok-soft: #15301f;
+    --warn: #e3a64a; --warn-soft: #33270f; --bad: #f2877c; --bad-soft: #3a1a17; --code-bg: #1e2530;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #11151c; --surface: #171c25; --fg: #e4e8ef; --muted: #98a3b3; --line: #2a3240;
+  --accent: #7ea0ff; --accent-soft: #1d2a4a; --ok: #5cc98e; --ok-soft: #15301f;
+  --warn: #e3a64a; --warn-soft: #33270f; --bad: #f2877c; --bad-soft: #3a1a17; --code-bg: #1e2530;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--fg); font-family: var(--body); font-size: 16px; line-height: 1.6;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.wrap { max-width: 1180px; margin: 0 auto; display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 56px; padding-block: 48px 96px; }
+@media (max-width: 900px) { .wrap { grid-template-columns: minmax(0, 1fr); gap: 24px; padding-block: 28px 64px; } nav.toc { position: static !important; } }
+nav.toc { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 24px); align-self: start; font-size: 14px; }
+nav.toc p { font-family: var(--mono); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 0 0 10px; }
+nav.toc ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; counter-reset: s; }
+nav.toc li { counter-increment: s; }
+nav.toc a { color: var(--muted); text-decoration: none; display: block; padding: 3px 0 3px 10px; border-left: 2px solid var(--line); }
+nav.toc a::before { content: counter(s) ". "; font-family: var(--mono); font-size: 12px; }
+nav.toc a:hover, nav.toc a:focus-visible { color: var(--accent); border-left-color: var(--accent); outline: none; }
+main { min-width: 0; max-width: 780px; }
+header.doc { border-bottom: 1px solid var(--line); padding-bottom: 28px; margin-bottom: 12px; }
+.eyebrow { font-family: var(--mono); font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); margin: 0 0 12px; }
+h1 { font-family: var(--display); font-weight: 700; font-size: clamp(30px, 5vw, 42px); line-height: 1.1; margin: 0 0 14px; text-wrap: balance; letter-spacing: -0.01em; }
+.lede { font-size: 18px; color: var(--muted); margin: 0 0 20px; max-width: 64ch; }
+.meta { display: flex; flex-wrap: wrap; gap: 8px 20px; font-family: var(--mono); font-size: 12.5px; color: var(--muted); }
+.meta b { color: var(--fg); font-weight: 500; }
+section { padding-top: 40px; }
+h2 { font-family: var(--display); font-weight: 600; font-size: 26px; line-height: 1.2; margin: 0 0 14px; text-wrap: balance; scroll-margin-top: 24px; }
+h2 .n { font-family: var(--mono); font-size: 14px; color: var(--accent); font-weight: 500; margin-right: 10px; vertical-align: 3px; }
+h3 { font-family: var(--display); font-weight: 600; font-size: 18px; margin: 28px 0 8px; }
+p, li { max-width: 68ch; }
+ul, ol { padding-left: 22px; }
+li { margin: 4px 0; }
+a { color: var(--accent); }
+code { font-family: var(--mono); font-size: 0.88em; background: var(--code-bg); padding: 1px 5px; border-radius: 4px; }
+pre.code { font-family: var(--mono); font-size: 13px; line-height: 1.55; background: var(--code-bg); border: 1px solid var(--line); border-radius: 6px; padding: 14px 16px; overflow-x: auto; margin: 12px 0 18px; }
+pre.code code { background: none; padding: 0; font-size: inherit; }
+.c { color: var(--muted); }
+.tbl { overflow-x: auto; margin: 14px 0 20px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; font-size: 14.5px; }
+th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-family: var(--mono); font-size: 11.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); font-weight: 500; background: var(--bg); }
+tr:last-child td { border-bottom: 0; }
+td.k { font-weight: 600; white-space: nowrap; }
+.pill { display: inline-block; font-family: var(--mono); font-size: 11.5px; padding: 1px 8px; border-radius: 999px; white-space: nowrap; }
+.pill.ok { background: var(--ok-soft); color: var(--ok); }
+.pill.warn { background: var(--warn-soft); color: var(--warn); }
+.pill.bad { background: var(--bad-soft); color: var(--bad); }
+.pill.ac { background: var(--accent-soft); color: var(--accent); }
+.callout { border-left: 3px solid var(--accent); background: var(--accent-soft); padding: 12px 16px; border-radius: 0 6px 6px 0; margin: 16px 0; }
+.callout p { margin: 0; }
+.callout.warn { border-left-color: var(--warn); background: var(--warn-soft); }
+.diagram { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 16px; overflow-x: auto; margin: 14px 0 20px; }
+.diagram pre.mermaid { margin: 0; background: none; }
+.decisions { display: grid; gap: 0; border-top: 1px solid var(--line); margin: 14px 0; }
+.decision { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 14px; padding: 14px 0; border-bottom: 1px solid var(--line); }
+.decision .id { font-family: var(--mono); font-size: 12.5px; color: var(--accent); padding-top: 2px; }
+.decision b { display: block; margin-bottom: 2px; }
+.decision span { color: var(--muted); font-size: 14.5px; }
+.phases { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin: 14px 0; }
+.phase { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 14px 16px; min-width: 0; }
+.phase .when { font-family: var(--mono); font-size: 11.5px; color: var(--accent); letter-spacing: .06em; text-transform: uppercase; }
+.phase h4 { font-family: var(--display); margin: 4px 0 8px; font-size: 16px; }
+.phase ul { margin: 0; padding-left: 18px; font-size: 14px; }
+.qs { counter-reset: q; list-style: none; padding: 0; }
+.qs li { counter-increment: q; padding: 10px 0 10px 40px; position: relative; border-bottom: 1px solid var(--line); max-width: none; }
+.qs li::before { content: "Q" counter(q); position: absolute; left: 0; top: 11px; font-family: var(--mono); font-size: 12.5px; color: var(--warn); }
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+html { scroll-behavior: smooth; }
+</style>
+
+<div class="wrap">
+<nav class="toc" aria-label="Contents">
+  <p>Contents</p>
+  <ol>
+    <li><a href="#context">Context and goals</a></li>
+    <li><a href="#decisions">Key decisions</a></li>
+    <li><a href="#overview">System overview</a></li>
+    <li><a href="#identity">Identity and combined permissions</a></li>
+    <li><a href="#acl">HRIS ACL model</a></li>
+    <li><a href="#backend">HRIS backend (Node)</a></li>
+    <li><a href="#frontend">Frontend integration</a></li>
+    <li><a href="#contracts">Integration contracts</a></li>
+    <li><a href="#ownership">Data ownership</a></li>
+    <li><a href="#security">Security and compliance</a></li>
+    <li><a href="#phases">Delivery phases</a></li>
+    <li><a href="#questions">Open questions</a></li>
+  </ol>
+</nav>
+
+<main>
+<header class="doc">
+  <p class="eyebrow">Architecture design doc · Draft</p>
+  <h1>HRIS Integration Architecture</h1>
+  <p class="lede">How the new HRIS platform runs as its own Node.js service, with its own database and its own ACL, while appearing to users as a fully integrated part of TeamGPS.</p>
+  <div class="meta">
+    <span>Status <b>Draft for review</b></span>
+    <span>Date <b>3 Dec 2026</b></span>
+    <span>Scope <b>HRIS backend, ACL, TeamGPS shell integration</b></span>
+  </div>
+</header>
+
+<section id="context">
+<h2><span class="n">01</span>Context and goals</h2>
+<p>HRIS is a large product area: core HR records, attendance, leave, documents, onboarding, payroll inputs and many more modules. It is being built as a separate platform, and its UI must live inside TeamGPS so that users experience one product.</p>
+<h3>Goals</h3>
+<ul>
+  <li><b>One product experience.</b> Same shell, navigation, login, design system and URLs. No iframes.</li>
+  <li><b>Independent delivery.</b> HRIS backend and frontend ship on their own schedule without TeamGPS redeploying.</li>
+  <li><b>Separate ownership.</b> HRIS has its own database and its own ACL. The TeamGPS ACL stays as it is.</li>
+  <li><b>Combined access per person.</b> One user can be, for example, <i>Employee</i> in TeamGPS and <i>L1 Engineer</i> in HRIS. Each system applies its own role.</li>
+  <li><b>Low integration cost.</b> TeamGPS should not hand-write calls to hundreds of HRIS endpoints.</li>
+</ul>
+<h3>Non-goals</h3>
+<ul>
+  <li>Changing the TeamGPS ACL model or merging the two ACLs into one.</li>
+  <li>Splitting HRIS into one microservice per module on day one.</li>
+  <li>Sharing a database between TeamGPS and HRIS.</li>
+</ul>
+</section>
+
+<section id="decisions">
+<h2><span class="n">02</span>Key decisions</h2>
+<div class="decisions">
+  <div class="decision"><div class="id">D1</div><div><b>HRIS is one Node.js (NestJS) service, built as a modular monolith.</b><span>Modules such as leave, attendance and documents are separate bounded contexts inside one deployable. A module is split out only when there is a measured need (scale, compliance, separate team).</span></div></div>
+  <div class="decision"><div class="id">D2</div><div><b>HRIS owns its own PostgreSQL database.</b><span>No shared tables with TeamGPS. Data crosses the boundary only through APIs and events.</span></div></div>
+  <div class="decision"><div class="id">D3</div><div><b>One login, two independent ACLs.</b><span>The JWT carries identity and tenant only. TeamGPS checks TeamGPS permissions. HRIS checks HRIS permissions. Neither asks the other.</span></div></div>
+  <div class="decision"><div class="id">D4</div><div><b>HRIS ACL is role plus scope plus conditions, implemented with CASL.</b><span>Scopes (own, direct reports, department, company) are translated into database filters. Field-level rules protect salary and personal data.</span></div></div>
+  <div class="decision"><div class="id">D5</div><div><b>HRIS UI is an Angular micro-frontend loaded through Native Federation.</b><span>Its own repo and pipeline. It renders inside the TeamGPS Angular shell under <code>/hris/**</code>, sharing the router, auth and design system. No iframes.</span></div></div>
+  <div class="decision"><div class="id">D6</div><div><b>Contract-first APIs with generated clients.</b><span>Zod schemas produce OpenAPI, which produces the TypeScript client. Nobody hand-writes HRIS API calls.</span></div></div>
+  <div class="decision"><div class="id">D7</div><div><b>Events first, synchronous calls rarely.</b><span>Transactional outbox in each service publishes domain events. Synchronous cross-service calls forward the end user's token.</span></div></div>
+</div>
+</section>
+
+<section id="overview">
+<h2><span class="n">03</span>System overview</h2>
+<div class="diagram">
+<pre class="mermaid">
+flowchart TB
+  IDP["Identity provider<br/>Microsoft SSO / OIDC<br/>JWT: sub, tenant_id"]
+  subgraph Browser["Browser: one app"]
+    SHELL["TeamGPS Angular shell<br/>router, layout, auth, design system"]
+    TG_UI["TeamGPS pages"]
+    HR_UI["HRIS micro-frontend<br/>Angular, own repo, own deploy"]
+    SHELL --> TG_UI
+    SHELL -->|"loads at runtime<br/>/hris/**"| HR_UI
+  end
+  GW["API gateway<br/>routing, JWT check, rate limit"]
+  subgraph TG["TeamGPS backend (Django)"]
+    TG_ACL["TeamGPS ACL<br/>unchanged"]
+    TG_DB[("TeamGPS DB")]
+  end
+  subgraph HR["HRIS backend (NestJS)"]
+    HR_ACL["HRIS ACL<br/>CASL"]
+    HR_MOD["core-hr · leave · attendance<br/>documents · ..."]
+    HR_DB[("HRIS DB<br/>Postgres + RLS")]
+  end
+  BUS{{"Event bus<br/>SNS/SQS or Kafka"}}
+  IDP -. token .-> SHELL
+  TG_UI --> GW
+  HR_UI --> GW
+  GW --> TG
+  GW --> HR
+  TG <-->|"outbox events"| BUS
+  HR <-->|"outbox events"| BUS
+</pre>
+</div>
+<p>The browser sees a single application. Behind the gateway there are two backends with separate databases and separate ACLs. They share three things only: the identity provider, the tenant ID, and the event bus.</p>
+</section>
+
+<section id="identity">
+<h2><span class="n">04</span>Identity and combined permissions</h2>
+<h3>Token contents</h3>
+<p>The access token identifies the person and the tenant. It does not carry permissions from either system. Permissions in a token go stale as soon as a role changes, make the token large, and couple the two ACLs.</p>
+<pre class="code"><code>{
+  "sub": "8b0c…-user-uuid",      <span class="c">// same user ID in both systems</span>
+  "tenant_id": "c41f…-company",  <span class="c">// same tenant ID in both systems</span>
+  "email": "…",
+  "iss": "…", "aud": ["teamgps", "hris"], "exp": …
+}</code></pre>
+<p>Both backends verify the token locally against the identity provider's public keys (JWKS). There is no per-request call to an auth service.</p>
+
+<h3>How "combined" permissions work</h3>
+<div class="tbl"><table>
+<thead><tr><th>Layer</th><th>TeamGPS</th><th>HRIS</th></tr></thead>
+<tbody>
+<tr><td class="k">Role example</td><td>Employee</td><td>L1 Engineer</td></tr>
+<tr><td class="k">Stored in</td><td>TeamGPS DB (existing ACL)</td><td>HRIS DB (new ACL)</td></tr>
+<tr><td class="k">Enforced by</td><td>TeamGPS backend only</td><td>HRIS backend only</td></tr>
+<tr><td class="k">Exposed to UI via</td><td><code>GET /me/permissions</code></td><td><code>GET /hris/me/permissions</code></td></tr>
+</tbody>
+</table></div>
+<p>At startup the shell calls both endpoints and merges the results under namespaces:</p>
+<pre class="code"><code>permissions = {
+  teamgps: ["GOALS_READ", "SCORECARD_READ", …],
+  hris:    ["leave:create:own", "leave:read:own", "attendance:read:own", …]
+}</code></pre>
+<div class="callout"><p>The merged object only decides what the UI shows or hides: menu items, buttons, routes. It never grants access. Every API call is still checked by the backend that owns the data.</p></div>
+
+<h3>Linking the two systems</h3>
+<ul>
+  <li>HRIS stores <code>external_user_id</code> (the TeamGPS user UUID) and <code>tenant_id</code> on its employee record.</li>
+  <li>When TeamGPS creates a user, HRIS receives <code>user.created</code>, creates the employee record and assigns a default HRIS role. See <a href="#questions">Q2</a> for which system controls the user lifecycle.</li>
+</ul>
+</section>
+
+<section id="acl">
+<h2><span class="n">05</span>HRIS ACL model</h2>
+<p>HR data is hierarchical. "Can read leave" is not enough. The rule must say <i>whose</i> leave. HRIS permissions therefore combine a role, an action, a resource and a scope.</p>
+<div class="tbl"><table>
+<thead><tr><th>Role</th><th>Action</th><th>Resource</th><th>Scope</th></tr></thead>
+<tbody>
+<tr><td class="k">L1 Engineer</td><td>create, read</td><td>leave</td><td><span class="pill ac">own</span></td></tr>
+<tr><td class="k">L1 Engineer</td><td>read</td><td>attendance</td><td><span class="pill ac">own</span></td></tr>
+<tr><td class="k">Team Lead</td><td>read, approve</td><td>leave</td><td><span class="pill ac">direct reports</span></td></tr>
+<tr><td class="k">HR Admin</td><td>read, update</td><td>employee</td><td><span class="pill ac">company</span></td></tr>
+<tr><td class="k">HR Admin</td><td>read</td><td>employee.salary</td><td><span class="pill warn">company, field-level</span></td></tr>
+</tbody>
+</table></div>
+
+<h3>Implementation</h3>
+<ul>
+  <li><b>CASL</b> (<code>@casl/ability</code>) runs inside HRIS. Abilities are built per user from their HRIS roles.</li>
+  <li><b>Database filtering:</b> <code>@casl/prisma</code>'s <code>accessibleBy(ability)</code> turns scopes into <code>WHERE</code> clauses, so a Team Lead's list query returns only their reports' records.</li>
+  <li><b>Field-level rules</b> strip salary, bank and ID fields from responses for roles that lack them.</li>
+  <li><b>Caching:</b> abilities are cached in Redis per <code>tenant:user</code> and invalidated on <code>role.changed</code> or <code>reporting_line.changed</code>.</li>
+  <li><b>Role administration</b> is an HRIS screen, tenant-scoped, with system default roles that tenants can copy and adjust.</li>
+</ul>
+<div class="callout warn"><p>If relationships grow complex (matrix managers, delegated approvers, HR partners per department), move the relationship part to OpenFGA (Zanzibar-style). Don't start there.</p></div>
+<pre class="code"><code><span class="c">// example: ability for an L1 Engineer who also leads a team</span>
+can('create', 'Leave', { employeeId: me.employeeId });
+can('read',   'Leave', { employeeId: me.employeeId });
+can(['read', 'approve'], 'Leave', { managerId: me.employeeId });
+cannot('read', 'Employee', ['salary', 'bankAccount', 'nationalId']);</code></pre>
+</section>
+
+<section id="backend">
+<h2><span class="n">06</span>HRIS backend (Node)</h2>
+<div class="tbl"><table>
+<thead><tr><th>Concern</th><th>Choice</th></tr></thead>
+<tbody>
+<tr><td class="k">Framework</td><td><b>NestJS</b> with TypeScript. Nest modules map to bounded contexts.</td></tr>
+<tr><td class="k">Structure</td><td>Modular monolith. Each module has its own Postgres schema and a public service interface. Boundaries are enforced in CI with <code>dependency-cruiser</code> or <code>eslint-plugin-boundaries</code>.</td></tr>
+<tr><td class="k">Database</td><td>PostgreSQL with Prisma (or Drizzle).</td></tr>
+<tr><td class="k">Tenant isolation</td><td><code>tenant_id</code> on every row plus Postgres <b>Row-Level Security</b>. A request sets <code>app.tenant_id</code> on its connection, so a missing filter in code cannot leak another tenant's data.</td></tr>
+<tr><td class="k">Auth</td><td>Global guard verifies the JWT with <code>jose</code> against JWKS.</td></tr>
+<tr><td class="k">API contract</td><td>Zod schemas → OpenAPI → generated TypeScript client. <code>oasdiff</code> in CI blocks breaking changes. URL versioning <code>/v1</code>.</td></tr>
+<tr><td class="k">Background jobs</td><td>BullMQ on Redis: leave accruals, reminders, attendance processing.</td></tr>
+<tr><td class="k">Events</td><td>Transactional outbox table, relayed to SNS/SQS or Kafka.</td></tr>
+<tr><td class="k">Observability</td><td>OpenTelemetry traces propagated across TeamGPS and HRIS. <code>pino</code> structured logs tagged with tenant and user.</td></tr>
+</tbody>
+</table></div>
+<h3>Repository layout</h3>
+<pre class="code"><code>hris-api/
+  src/
+    platform/          <span class="c">auth guard, tenant context (RLS), CASL, outbox, audit log, telemetry</span>
+    modules/
+      core-hr/         <span class="c">employee, org units, positions, reporting lines</span>
+      leave/           <span class="c">policies, balances, requests, approvals</span>
+      attendance/
+      documents/
+      …
+    contracts/         <span class="c">zod schemas → openapi.json → published client package</span>
+  test/</code></pre>
+<p>Rule: a module never reads another module's tables. It calls that module's public service or reacts to its events.</p>
+</section>
+
+<section id="frontend">
+<h2><span class="n">07</span>Frontend integration</h2>
+<p>The HRIS UI is a <b>micro-frontend</b>: a separately built and deployed Angular app whose routes are loaded into the TeamGPS Angular shell at runtime. It renders in the same page, under the same router, with the same header, sidebar, theme and login. It is not an iframe.</p>
+
+<div class="tbl"><table>
+<thead><tr><th></th><th>iframe</th><th>Micro-frontend (chosen)</th></tr></thead>
+<tbody>
+<tr><td class="k">Look and feel</td><td><span class="pill bad">separate document</span></td><td><span class="pill ok">same DOM, shared styles</span></td></tr>
+<tr><td class="k">Routing, deep links</td><td><span class="pill bad">awkward</span></td><td><span class="pill ok">native <code>/hris/…</code> routes</span></td></tr>
+<tr><td class="k">Modals, toasts</td><td><span class="pill bad">trapped in a box</span></td><td><span class="pill ok">work normally</span></td></tr>
+<tr><td class="k">Auth handoff</td><td><span class="pill warn">postMessage</span></td><td><span class="pill ok">shared auth service</span></td></tr>
+<tr><td class="k">Independent deploy</td><td><span class="pill ok">yes</span></td><td><span class="pill ok">yes</span></td></tr>
+</tbody>
+</table></div>
+
+<h3>Where the code lives</h3>
+<ul>
+  <li><b>HRIS frontend:</b> its own repo (<code>hris-web</code>), own pipeline, deployed to its own static host.</li>
+  <li><b>TeamGPS Angular:</b> small shell changes only. One federated route, a federation manifest per environment, the auth and permission handoff, and HRIS menu items gated by <code>hris.*</code> permissions.</li>
+</ul>
+
+<h3>Implementation with Native Federation</h3>
+<p>Use <code>@angular-architects/native-federation</code> (Angular 17+). For older Angular, use webpack Module Federation with the same structure.</p>
+<pre class="code"><code><span class="c">// hris-web/federation.config.js  (the remote)</span>
+module.exports = withNativeFederation({
+  name: 'hris',
+  exposes: { './routes': './src/app/hris.routes.ts' },
+  shared: { ...shareAll({ singleton: true, strictVersion: true }) },
+});
+
+<span class="c">// teamgps-web/src/app/app.routes.ts  (the shell)</span>
+{
+  path: 'hris',
+  canMatch: [hasAnyPermission('hris')],
+  loadChildren: () =>
+    loadRemoteModule('hris', './routes').then(m => m.HRIS_ROUTES),
+}
+
+<span class="c">// teamgps-web/src/assets/federation.manifest.json  (one per environment)</span>
+{ "hris": "https://hris-web.&lt;env&gt;.example.com/remoteEntry.json" }</code></pre>
+
+<h3>What the shell shares with HRIS</h3>
+<ul>
+  <li><b>Auth:</b> an injection token exposing the current access token and refresh. HRIS attaches it to calls through the generated client.</li>
+  <li><b>Permissions:</b> the merged, namespaced permission object.</li>
+  <li><b>Tenant context:</b> current company, locale, timezone.</li>
+  <li><b>Design system:</b> one shared npm package of components and theme tokens, used by both apps.</li>
+  <li><b>Shell events:</b> a small typed bus for navigate, show toast, tenant switched, logout.</li>
+</ul>
+
+<h3>Rules</h3>
+<ul>
+  <li>Shell and HRIS stay on the same Angular major version. Shared libraries are singletons, so upgrades are done together.</li>
+  <li>HRIS never imports TeamGPS internals. It only uses the shared contracts listed above.</li>
+  <li>HRIS embeddable widgets (leave balance, who's out today) are exposed the same way, so TeamGPS pages can place them on dashboards.</li>
+  <li>The same HRIS codebase can also build as a standalone app with its own login and layout, if HRIS is ever sold separately.</li>
+</ul>
+</section>
+
+<section id="contracts">
+<h2><span class="n">08</span>Integration contracts</h2>
+<h3>Events (main channel)</h3>
+<div class="tbl"><table>
+<thead><tr><th>Event</th><th>Producer</th><th>Consumer action</th></tr></thead>
+<tbody>
+<tr><td class="k"><code>user.created</code></td><td>TeamGPS</td><td>HRIS creates employee record, assigns default role</td></tr>
+<tr><td class="k"><code>user.deactivated</code></td><td>TeamGPS</td><td>HRIS closes access, keeps HR record for retention</td></tr>
+<tr><td class="k"><code>employee.terminated</code></td><td>HRIS</td><td>TeamGPS deactivates user</td></tr>
+<tr><td class="k"><code>employee.org_changed</code></td><td>HRIS</td><td>TeamGPS updates department, manager</td></tr>
+<tr><td class="k"><code>leave.approved</code></td><td>HRIS</td><td>TeamGPS may pause nudges, adjust availability</td></tr>
+</tbody>
+</table></div>
+<p>Every event has a versioned schema, an idempotency key and <code>tenant_id</code>. Consumers are idempotent and tolerate out-of-order delivery.</p>
+
+<h3>Synchronous calls (rare)</h3>
+<ul>
+  <li><b>On behalf of a user:</b> forward the user's own token, so the receiving service's ACL decides.</li>
+  <li><b>Background jobs:</b> service-to-service tokens (client credentials) with narrow scopes such as <code>hris:employees.read:system</code>. No all-access service keys.</li>
+  <li>Timeouts, caching and graceful fallback, so an HRIS outage never breaks TeamGPS pages.</li>
+</ul>
+</section>
+
+<section id="ownership">
+<h2><span class="n">09</span>Data ownership</h2>
+<p>Each entity has one system of record. Other systems hold read-only copies built from events.</p>
+<div class="tbl"><table>
+<thead><tr><th>Data</th><th>Owner</th><th>Other system</th></tr></thead>
+<tbody>
+<tr><td class="k">Login identity, user account</td><td>TeamGPS / IdP</td><td>HRIS links by user UUID</td></tr>
+<tr><td class="k">Employment record, org structure, reporting lines</td><td>HRIS</td><td>TeamGPS read-only copy</td></tr>
+<tr><td class="k">Leave, attendance, HR documents</td><td>HRIS</td><td>TeamGPS uses events or widgets</td></tr>
+<tr><td class="k">Goals, scorecards, 1:1s, feedback, recognition</td><td>TeamGPS</td><td>HRIS does not duplicate</td></tr>
+<tr><td class="k">Performance reviews</td><td colspan="2"><span class="pill warn">to decide</span> See <a href="#questions">Q3</a>.</td></tr>
+</tbody>
+</table></div>
+</section>
+
+<section id="security">
+<h2><span class="n">10</span>Security and compliance</h2>
+<ul>
+  <li><b>Encryption of sensitive fields</b> (salary, bank, national ID, medical leave reasons) using KMS envelope encryption.</li>
+  <li><b>Append-only audit log</b> of who viewed or changed sensitive records, queryable by HR Admin.</li>
+  <li><b>Tenant isolation</b> enforced twice: in application filters and in Postgres RLS.</li>
+  <li><b>Document storage</b> in a private bucket with short-lived signed URLs, virus scanning on upload.</li>
+  <li><b>Retention and deletion</b> policies per document type and per jurisdiction.</li>
+  <li><b>Gateway</b> rate limits, request size limits and CORS restricted to the shell origin.</li>
+</ul>
+</section>
+
+<section id="phases">
+<h2><span class="n">11</span>Delivery phases</h2>
+<div class="phases">
+  <div class="phase"><div class="when">Phase 0</div><h4>Foundations</h4><ul><li>Agree data ownership</li><li>Shared JWT with tenant_id</li><li>NestJS skeleton: auth guard, RLS, CASL, outbox, audit</li><li>Event bus and contracts</li></ul></div>
+  <div class="phase"><div class="when">Phase 1</div><h4>Core HR + shell</h4><ul><li>core-hr module and employee events</li><li>Native Federation in TeamGPS shell</li><li>Shared design system package</li><li>HRIS role admin screen</li></ul></div>
+  <div class="phase"><div class="when">Phase 2</div><h4>First modules</h4><ul><li>Leave, then attendance</li><li>Approval flows using scopes</li><li>Dashboard widgets in TeamGPS</li></ul></div>
+  <div class="phase"><div class="when">Phase 3+</div><h4>Expand</h4><ul><li>Documents, onboarding and more</li><li>Split a module out only if measured need</li></ul></div>
+</div>
+</section>
+
+<section id="questions">
+<h2><span class="n">12</span>Open questions</h2>
+<ol class="qs">
+  <li><b>Angular version of TeamGPS.</b> 17+ uses Native Federation. Older versions use webpack Module Federation.</li>
+  <li><b>Who controls the user lifecycle?</b> Does a new hire start in HRIS (HRIS creates the TeamGPS user) or in TeamGPS (TeamGPS creates the HRIS employee)?</li>
+  <li><b>Performance reviews.</b> TeamGPS already has performance management. Does HRIS reuse it, or own a separate review process?</li>
+  <li><b>Event bus.</b> SNS/SQS (simpler, AWS-native) or Kafka (replay, higher throughput)?</li>
+  <li><b>Standalone sale.</b> Will HRIS ever be sold without TeamGPS? If yes, plan the standalone build of the frontend from Phase 1.</li>
+</ol>
+</section>
+</main>
+</div>
+
+<!--claude-mermaid-runtime-begin:3477-->
+<style>.mermaid-diagram{margin-block:4px}.mermaid-diagram svg{display:block;margin:0 auto;max-width:100%;height:auto}</style>
+<script src="/_runtime/mermaid-11.16.1.min.js"></script>
+<script>(function(){
+var CFG={"palettes":{"light":{"surface":"#f4efe4","text":"#42392e","line":"#8a7f6d","border":"#7a6c52","bg":"#fffdf8"},"dark":{"surface":"#262b34","text":"#f2f3f5","line":"#a8adb8","border":"#9aa4b8","bg":"#1f232b"}}};
+if(typeof mermaid==='undefined')return;
+var pres=Array.prototype.slice.call(document.querySelectorAll('pre.mermaid')).filter(function(p){if(p.hasAttribute('data-claude-mermaid-claimed'))return false;p.setAttribute('data-claude-mermaid-claimed','1');return true;});
+if(!pres.length)return;
+var mq=window.matchMedia?window.matchMedia('(prefers-color-scheme: dark)'):null;
+var root=document.documentElement;
+var items=pres.map(function(pre){
+var mount=document.createElement('div');mount.className='mermaid-diagram';
+return {pre:pre,mount:mount,src:pre.textContent||''};
+});
+var seq=0;
+var renderGen=0;
+var lastKey='';
+function pageBg(fallback){
+var els=[document.body,document.documentElement];
+for(var i=0;i<els.length;i++){
+var c=els[i]&&getComputedStyle(els[i]).backgroundColor;
+if(c&&c!=='transparent'&&c!=='rgba(0, 0, 0, 0)')return c;
+}
+return fallback;
+}
+function render(){
+var theme=root.getAttribute('data-theme');
+var dark=theme==='dark'||(!!(mq&&mq.matches)&&theme!=='light');
+var pal=dark?CFG.palettes.dark:CFG.palettes.light;
+var bg=pageBg(pal.bg);
+var key=(dark?'d':'l')+'|'+bg;
+if(key===lastKey)return;
+lastKey=key;
+var gen=++renderGen;
+var font=getComputedStyle(document.body).fontFamily||'sans-serif';
+var nat={useMaxWidth:false};
+mermaid.initialize({
+startOnLoad:false,securityLevel:'strict',theme:'base',
+flowchart:nat,sequence:nat,er:nat,state:nat,class:nat,pie:nat,
+gantt:nat,journey:nat,timeline:nat,gitGraph:nat,mindmap:nat,xyChart:nat,
+quadrantChart:nat,sankey:nat,c4:nat,requirement:nat,block:nat,
+packet:nat,kanban:nat,architecture:nat,radar:nat,
+themeVariables:{background:bg,mainBkg:pal.surface,primaryColor:pal.surface,
+primaryTextColor:pal.text,lineColor:pal.line,primaryBorderColor:pal.border,
+nodeBorder:pal.border,clusterBorder:pal.border,edgeLabelBackground:bg,
+clusterBkg:'rgba(127,127,127,0.07)',titleColor:pal.text,
+darkMode:dark,rowOdd:bg,rowEven:'rgba(127,127,127,0.07)',
+attributeBackgroundColorOdd:bg,attributeBackgroundColorEven:'rgba(127,127,127,0.07)',
+fontSize:'16px',fontFamily:font},
+themeCSS:'.node rect, .node circle, .node polygon, .node path, .cluster rect { stroke-width: 2px; }'
+});
+items.forEach(function(it){
+var id='claude-mermaid-'+seq++;
+mermaid.render(id,it.src).then(function(r){
+if(gen!==renderGen)return;
+var prev=it.pre.previousElementSibling;
+if(prev&&prev.className==='mermaid-diagram'&&prev!==it.mount)return;
+it.mount.innerHTML=r.svg;
+if(!it.mount.parentNode)it.pre.parentNode.insertBefore(it.mount,it.pre);
+it.pre.style.display='none';
+},function(){
+var scratch=document.getElementById(id);
+if(scratch)scratch.parentNode.removeChild(scratch);
+scratch=document.getElementById('d'+id);
+if(scratch)scratch.parentNode.removeChild(scratch);
+if(gen!==renderGen)return;
+if(it.mount.parentNode)it.mount.parentNode.removeChild(it.mount);
+it.pre.style.display='';
+});
+});
+}
+render();
+if(mq&&mq.addEventListener)mq.addEventListener('change',render);
+if(typeof MutationObserver!=='undefined')new MutationObserver(render).observe(root,{attributes:true,attributeFilter:['data-theme']});
+})();</script>
+<!--claude-mermaid-runtime-end-->
+
+</body></html>
